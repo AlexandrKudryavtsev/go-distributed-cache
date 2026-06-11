@@ -1,0 +1,15 @@
+server:
+  port: 9001
+  read_timeout: "5s"
+  write_timeout: "10s"
+  shutdown_timeout: "5s"
+
+cache:
+  max_keys: 10000
+  max_size_bytes: 104857600
+  cleanup_interval: "10s"
+
+logger:
+  format: "text"
+  level: "debug"
+  add_source: false
