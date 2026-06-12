@@ -16,6 +16,7 @@ type Cache struct {
 	mu               sync.Mutex
 	currentSizeBytes int64
 	cfg              CacheConfig
+	stats            Stats
 
 	items   map[string]*list.Element
 	lruList *list.List
@@ -32,7 +33,7 @@ func New(cfg CacheConfig) *Cache {
 	}
 }
 
-func (c *Cache) Set(key, value string, ttl time.Duration) Item {
+func (c *Cache) Set(key, value string, ttl time.Duration) (Item, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -54,9 +55,11 @@ func (c *Cache) Set(key, value string, ttl time.Duration) Item {
 		}
 
 		c.removeElement(lastUsed)
+		c.stats.Evictions++
 	}
 
-	return newItem
+	_, stored := c.items[key]
+	return newItem, stored
 }
 
 func (c *Cache) Get(key string) (Item, bool) {
@@ -67,6 +70,7 @@ func (c *Cache) Get(key string) (Item, bool) {
 
 	el, ok := c.items[key]
 	if !ok {
+		c.stats.Misses++
 		return Item{}, false
 	}
 
@@ -74,12 +78,15 @@ func (c *Cache) Get(key string) (Item, bool) {
 
 	if item.Expired(now) {
 		c.removeElement(el)
+		c.stats.Misses++
+		c.stats.Expired++
 
 		return Item{}, false
 	}
 
 	item.AccessCount++
 	item.LastAccessedAt = now
+	c.stats.Hits++
 
 	c.lruList.MoveToFront(el)
 
