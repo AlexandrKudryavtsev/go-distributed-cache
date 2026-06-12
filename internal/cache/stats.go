@@ -1,12 +1,12 @@
 package cache
 
 type Stats struct {
-	Keys      int
-	SizeBytes int64
-	Hits      int64
-	Misses    int64
-	Evictions int64
-	Expired   int64
+	Keys      int   `json:"keys"`
+	SizeBytes int64 `json:"sizeBytes"`
+	Hits      int64 `json:"hits"`
+	Misses    int64 `json:"misses"`
+	Evictions int64 `json:"evictions"`
+	Expired   int64 `json:"expired"`
 }
 
 func (c *Cache) Stats() Stats {

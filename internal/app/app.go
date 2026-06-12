@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/config"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cache"
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/httpapi"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/logger"
 )
@@ -28,6 +29,10 @@ func Start(cfg *config.Config) error {
 	go appCache.RunCleaner(cleanupContext)
 
 	mux := http.NewServeMux()
+
+	api := httpapi.New(appCache)
+
+	api.Register(mux)
 
 	httpServer := httpserver.New(
 		mux,
