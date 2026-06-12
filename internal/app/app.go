@@ -1,18 +1,31 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/config"
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cache"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/logger"
 )
 
 func Start(cfg *config.Config) error {
 	log := logger.New(cfg.Logger)
+
+	appCache := cache.New(cache.CacheConfig{
+		MaxKeys:         cfg.Cache.MaxKeys,
+		MaxSizeBytes:    cfg.Cache.MaxSizeBytes,
+		CleanupInterval: cfg.Cache.CleanupInterval.Duration,
+	})
+
+	cleanupContext, cancelCleanupContext := context.WithCancel(context.Background())
+	defer cancelCleanupContext()
+
+	go appCache.RunCleaner(cleanupContext)
 
 	mux := http.NewServeMux()
 
