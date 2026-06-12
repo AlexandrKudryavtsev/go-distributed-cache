@@ -25,7 +25,7 @@ type ServerConfig struct {
 
 type CacheConfig struct {
 	MaxKeys         int      `yaml:"max_keys"`
-	MaxSizeBytes    int      `yaml:"max_size_bytes"`
+	MaxSizeBytes    int64    `yaml:"max_size_bytes"`
 	CleanupInterval Duration `yaml:"cleanup_interval"`
 }
 
