@@ -33,7 +33,30 @@ func New(cfg CacheConfig) *Cache {
 }
 
 func (c *Cache) Set(key, value string, ttl time.Duration) Item {
-	return Item{}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if el, ok := c.items[key]; ok {
+		c.removeElement(el)
+	}
+
+	newItem := NewItem(key, value, ttl)
+
+	el := c.lruList.PushFront(&newItem)
+	c.items[key] = el
+	c.currentSizeBytes += newItem.SizeBytes
+
+	for c.needsEviction() {
+		lastUsed := c.lruList.Back()
+
+		if lastUsed == nil {
+			break
+		}
+
+		c.removeElement(lastUsed)
+	}
+
+	return newItem
 }
 
 func (c *Cache) Get(key string) (Item, bool) {
@@ -83,4 +106,8 @@ func (c *Cache) removeElement(el *list.Element) {
 
 	c.currentSizeBytes -= item.SizeBytes
 	c.lruList.Remove(el)
+}
+
+func (c *Cache) needsEviction() bool {
+	return c.currentSizeBytes > c.cfg.MaxSizeBytes || len(c.items) > c.cfg.MaxKeys
 }
