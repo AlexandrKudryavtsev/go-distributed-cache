@@ -9,7 +9,9 @@ import (
 
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/config"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cache"
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cluster"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/httpapi"
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/service"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/httpserver"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/pkg/logger"
 )
@@ -28,9 +30,17 @@ func Start(cfg *config.Config) error {
 
 	go appCache.RunCleaner(cleanupContext)
 
+	nodes := make([]cluster.Node, len(cfg.Cluster.Nodes))
+	for i, n := range cfg.Cluster.Nodes {
+		nodes[i] = cluster.Node(n)
+	}
+
+	appRing := cluster.New(nodes, cfg.Cluster.VirtualNodes)
+	appService := service.New(appCache, appRing, cfg.Cluster.Self)
+
 	mux := http.NewServeMux()
 
-	api := httpapi.New(appCache)
+	api := httpapi.New(appService)
 
 	api.Register(mux)
 

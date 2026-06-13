@@ -5,16 +5,16 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cache"
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/service"
 )
 
 type Handler struct {
-	cache *cache.Cache
+	service *service.CacheService
 }
 
-func New(cache *cache.Cache) *Handler {
+func New(service *service.CacheService) *Handler {
 	return &Handler{
-		cache: cache,
+		service: service,
 	}
 }
 
@@ -45,10 +45,10 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, stored := h.cache.Set(key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
+	item, err := h.service.Set(r.Context(), key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
 
-	if !stored {
-		writeError(w, "not stored", http.StatusInsufficientStorage)
+	if err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 
@@ -63,9 +63,9 @@ func (h *Handler) getCache(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, ok := h.cache.Get(key)
-	if !ok {
-		writeError(w, "cache missed", http.StatusNotFound)
+	item, err := h.service.Get(r.Context(), key)
+	if err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 
@@ -79,8 +79,12 @@ func (h *Handler) deleteCache(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok := h.cache.Delete(key)
+	ok, err := h.service.Delete(r.Context(), key)
 
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
 	if !ok {
 		writeError(w, "cache missed", http.StatusNotFound)
 		return
@@ -90,7 +94,7 @@ func (h *Handler) deleteCache(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) stats(w http.ResponseWriter, r *http.Request) {
-	stats := h.cache.Stats()
+	stats := h.service.Stats(r.Context())
 
 	writeJSON(w, stats, http.StatusOK)
 }

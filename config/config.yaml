@@ -12,6 +12,7 @@ cache:
 cluster:
   self: "node-1"
   replication_factor: 2
+  virtual_nodes: 100
   health_check_interval: "5s"
   nodes:
     - name: "node-1"

@@ -97,6 +97,9 @@ func (c *Config) Validate() error {
 	if c.Cluster.ReplicationFactor < 0 || c.Cluster.ReplicationFactor > len(c.Cluster.Nodes)-1 {
 		return errors.New("invalid replication factor")
 	}
+	if c.Cluster.VirtualNodes <= 0 || c.Cluster.VirtualNodes > 10_000 {
+		return errors.New("invalid virtual nodes")
+	}
 	if c.Cluster.HealthCheckInterval.Duration <= 0 {
 		return errors.New("invalid health check interval")
 	}

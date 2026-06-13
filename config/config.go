@@ -32,6 +32,7 @@ type CacheConfig struct {
 type ClusterConfig struct {
 	Self                string       `yaml:"self"`
 	ReplicationFactor   int          `yaml:"replication_factor"`
+	VirtualNodes        int          `yaml:"virtual_nodes"`
 	HealthCheckInterval Duration     `yaml:"health_check_interval"`
 	Nodes               []NodeConfig `yaml:"nodes"`
 }
