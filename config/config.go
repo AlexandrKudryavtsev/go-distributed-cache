@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -11,9 +10,10 @@ import (
 )
 
 type Config struct {
-	Server ServerConfig  `yaml:"server"`
-	Logger logger.Config `yaml:"logger"`
-	Cache  CacheConfig   `yaml:"cache"`
+	Server  ServerConfig  `yaml:"server"`
+	Logger  logger.Config `yaml:"logger"`
+	Cache   CacheConfig   `yaml:"cache"`
+	Cluster ClusterConfig `yaml:"cluster"`
 }
 
 type ServerConfig struct {
@@ -29,71 +29,50 @@ type CacheConfig struct {
 	CleanupInterval Duration `yaml:"cleanup_interval"`
 }
 
+type ClusterConfig struct {
+	Self                string       `yaml:"self"`
+	ReplicationFactor   int          `yaml:"replication_factor"`
+	HealthCheckInterval Duration     `yaml:"health_check_interval"`
+	Nodes               []NodeConfig `yaml:"nodes"`
+}
+
+type NodeConfig struct {
+	Name string `yaml:"name"`
+	URL  string `yaml:"url"`
+}
+
 func Load(path string) (*Config, error) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed read config: %w", err)
+		return nil, fmt.Errorf("failed open config: %w", err)
 	}
+	defer file.Close()
 
 	var cfg Config
 
-	err = yaml.Unmarshal(data, &cfg)
-	if err != nil {
+	decoder := yaml.NewDecoder(file)
+	decoder.KnownFields(true)
+
+	if err := decoder.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("failed unmarshal config: %w", err)
 	}
 
 	return &cfg, nil
 }
 
-func (c *Config) Validate() error {
-	// server
-	if c.Server.Port <= 0 || c.Server.Port > 65535 {
-		return errors.New("invalid server port")
-	}
-	if c.Server.ReadTimeout.Duration <= 0 {
-		return errors.New("invalid read timeout")
-	}
-	if c.Server.WriteTimeout.Duration <= 0 {
-		return errors.New("invalid write timeout")
-	}
-	if c.Server.ShutdownTimeout.Duration <= 0 {
-		return errors.New("invalid shutdown timeout")
+func (c *Config) Normalize() {
+	c.Cluster.Self = strings.TrimSpace(c.Cluster.Self)
+
+	for i := 0; i < len(c.Cluster.Nodes); i++ {
+		c.Cluster.Nodes[i].Name = strings.TrimSpace(c.Cluster.Nodes[i].Name)
+		c.Cluster.Nodes[i].URL = strings.TrimSpace(c.Cluster.Nodes[i].URL)
 	}
 
-	// logger
+	c.Logger.Level = strings.TrimSpace(strings.ToLower(c.Logger.Level))
+	if c.Logger.Level == "warning" {
+		c.Logger.Level = "warn"
+	}
+
 	format := strings.TrimSpace(strings.ToLower(string(c.Logger.Format)))
-	level := strings.TrimSpace(strings.ToLower(c.Logger.Level))
-
-	switch format {
-	case logger.JSONFormat, logger.TextFormat:
-	default:
-		return errors.New("invalid logger format")
-	}
-
-	switch level {
-	case "debug", "info", "warn", "warning", "error":
-	default:
-		return errors.New("invalid logger level")
-	}
-
-	// cache
-	if c.Cache.MaxKeys <= 0 {
-		return errors.New("invalid max keys")
-	}
-	if c.Cache.MaxKeys > 10_000_000 {
-		return errors.New("max keys too much")
-	}
-
-	if c.Cache.MaxSizeBytes <= 0 {
-		return errors.New("invalid max size bytes")
-	}
-	if c.Cache.MaxSizeBytes > 1024*1024*1024*1024 {
-		return errors.New("max size bytes too much")
-	}
-
-	if c.Cache.CleanupInterval.Duration <= 0 {
-		return errors.New("invalid cleanup interval")
-	}
-
-	return nil
+	c.Logger.Format = logger.Format(format)
 }

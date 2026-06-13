@@ -9,6 +9,18 @@ cache:
   max_size_bytes: 104857600
   cleanup_interval: "10s"
 
+cluster:
+  self: "node-1"
+  replication_factor: 2
+  health_check_interval: "5s"
+  nodes:
+    - name: "node-1"
+      url: "http://localhost:9001"
+    - name: "node-2"
+      url: "http://localhost:9002"
+    - name: "node-3"
+      url: "http://localhost:9003"
+
 logger:
   format: "text"
   level: "debug"
