@@ -35,7 +35,13 @@ func Start(cfg *config.Config) error {
 		nodes[i] = cluster.Node(n)
 	}
 
-	appRing := cluster.New(nodes, cfg.Cluster.VirtualNodes)
+	appHealthChecker := cluster.NewHealthChecker(nodes, cfg.Cluster.Self, cfg.Cluster.HealthCheckInterval.Duration)
+
+	healthCheckerContext, cancelHealthChecker := context.WithCancel(context.Background())
+	defer cancelHealthChecker()
+	go appHealthChecker.Start(healthCheckerContext)
+
+	appRing := cluster.NewRouter(appHealthChecker, cfg.Cluster.VirtualNodes)
 	appService := service.New(appCache, appRing, cfg.Cluster.Self)
 
 	mux := http.NewServeMux()

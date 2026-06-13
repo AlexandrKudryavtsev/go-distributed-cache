@@ -10,20 +10,20 @@ import (
 
 type CacheService struct {
 	localCache *cache.Cache
-	ring       *cluster.Ring
+	router     *cluster.Router
 	selfNode   string
 }
 
-func New(cache *cache.Cache, ring *cluster.Ring, selfNode string) *CacheService {
+func New(cache *cache.Cache, router *cluster.Router, selfNode string) *CacheService {
 	return &CacheService{
 		localCache: cache,
-		ring:       ring,
+		router:     router,
 		selfNode:   selfNode,
 	}
 }
 
 func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
-	node, ok := s.ring.Owner(key)
+	node, ok := s.router.Owner(key)
 	if !ok {
 		return cache.Item{}, ErrOwnerNotFound
 	}
@@ -41,7 +41,7 @@ func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Dura
 }
 
 func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) {
-	node, ok := s.ring.Owner(key)
+	node, ok := s.router.Owner(key)
 	if !ok {
 		return cache.Item{}, ErrOwnerNotFound
 	}
@@ -59,7 +59,7 @@ func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) 
 }
 
 func (s *CacheService) Delete(ctx context.Context, key string) (bool, error) {
-	node, ok := s.ring.Owner(key)
+	node, ok := s.router.Owner(key)
 	if !ok {
 		return false, ErrOwnerNotFound
 	}

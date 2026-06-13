@@ -18,7 +18,7 @@ func hashKey(key string) uint64 {
 	return h.Sum64()
 }
 
-func New(nodes []Node, virtualNodes int) *Ring {
+func NewRing(nodes []Node, virtualNodes int) *Ring {
 	if virtualNodes < 1 {
 		virtualNodes = 1
 	}
