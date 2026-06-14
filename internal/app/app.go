@@ -41,8 +41,9 @@ func Start(cfg *config.Config) error {
 	defer cancelHealthChecker()
 	go appHealthChecker.Start(healthCheckerContext)
 
+	peerClient := service.NewHTTPPeerClient()
 	appRing := cluster.NewRouter(appHealthChecker, cfg.Cluster.VirtualNodes)
-	appService := service.New(appCache, appRing, cfg.Cluster.Self)
+	appService := service.New(appCache, appRing, cfg.Cluster.Self, peerClient)
 
 	mux := http.NewServeMux()
 

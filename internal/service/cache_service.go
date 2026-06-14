@@ -8,35 +8,45 @@ import (
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cluster"
 )
 
+type PeerClient interface {
+	Set(context.Context, cluster.Node, string, string, time.Duration) (cache.Item, error)
+	Get(context.Context, cluster.Node, string) (cache.Item, error)
+	Delete(context.Context, cluster.Node, string) (bool, error)
+}
+
 type CacheService struct {
 	localCache *cache.Cache
 	router     *cluster.Router
 	selfNode   string
+	peerClient PeerClient
 }
 
-func New(cache *cache.Cache, router *cluster.Router, selfNode string) *CacheService {
+func New(cache *cache.Cache, router *cluster.Router, selfNode string, peerClient PeerClient) *CacheService {
 	return &CacheService{
 		localCache: cache,
 		router:     router,
 		selfNode:   selfNode,
+		peerClient: peerClient,
 	}
 }
 
-func (s *CacheService) ensureLocalOwner(key string) error {
+func (s *CacheService) ownerFor(key string) (cluster.Node, error) {
 	node, ok := s.router.Owner(key)
 	if !ok {
-		return ErrOwnerNotFound
+		return cluster.Node{}, ErrOwnerNotFound
 	}
-	if node.Name != s.selfNode {
-		return KeyOwnedByAnotherNodeError{Owner: node}
-	}
-	return nil
+
+	return node, nil
 }
 
 func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
-	err := s.ensureLocalOwner(key)
+	node, err := s.ownerFor(key)
 	if err != nil {
 		return cache.Item{}, err
+	}
+
+	if node.Name != s.selfNode {
+		return s.peerClient.Set(ctx, node, key, value, ttl)
 	}
 
 	return s.SetLocal(ctx, key, value, ttl)
@@ -53,9 +63,13 @@ func (s *CacheService) SetLocal(ctx context.Context, key, value string, ttl time
 }
 
 func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) {
-	err := s.ensureLocalOwner(key)
+	node, err := s.ownerFor(key)
 	if err != nil {
 		return cache.Item{}, err
+	}
+
+	if node.Name != s.selfNode {
+		return s.peerClient.Get(ctx, node, key)
 	}
 
 	return s.GetLocal(ctx, key)
@@ -71,9 +85,13 @@ func (s *CacheService) GetLocal(ctx context.Context, key string) (cache.Item, er
 }
 
 func (s *CacheService) Delete(ctx context.Context, key string) (bool, error) {
-	err := s.ensureLocalOwner(key)
+	node, err := s.ownerFor(key)
 	if err != nil {
 		return false, err
+	}
+
+	if node.Name != s.selfNode {
+		return s.peerClient.Delete(ctx, node, key)
 	}
 
 	return s.DeleteLocal(ctx, key)
