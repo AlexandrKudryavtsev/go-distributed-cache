@@ -58,7 +58,7 @@ func (h *Handler) set(method setCache) http.HandlerFunc {
 		item, err := method(r.Context(), key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
 
 		if err != nil {
-			writeServiceError(w, r, err)
+			writeServiceError(w, err)
 			return
 		}
 
@@ -79,7 +79,7 @@ func (h *Handler) get(method getCache) http.HandlerFunc {
 
 		item, err := method(r.Context(), key)
 		if err != nil {
-			writeServiceError(w, r, err)
+			writeServiceError(w, err)
 			return
 		}
 
@@ -100,7 +100,7 @@ func (h *Handler) delete(method deleteCache) http.HandlerFunc {
 		ok, err := method(r.Context(), key)
 
 		if err != nil {
-			writeServiceError(w, r, err)
+			writeServiceError(w, err)
 			return
 		}
 		if !ok {

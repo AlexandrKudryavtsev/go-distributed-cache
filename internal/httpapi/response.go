@@ -19,16 +19,8 @@ func writeError(w http.ResponseWriter, message string, code int) {
 	writeJSON(w, errorRequest{Message: message}, code)
 }
 
-func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
-	var ownerErr service.KeyOwnedByAnotherNodeError
-
+func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.As(err, &ownerErr):
-		owner := ownerErr.Owner
-		location := owner.URL + r.URL.RequestURI()
-		w.Header().Set("Location", location)
-		w.WriteHeader(http.StatusTemporaryRedirect)
-
 	case errors.Is(err, service.ErrCacheItemNotFound):
 		writeError(w, "cache missed", http.StatusNotFound)
 	case errors.Is(err, service.ErrCacheItemNotStored):
