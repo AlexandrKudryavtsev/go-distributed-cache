@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 
+	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/cache"
 	"github.com/AlexandrKudryavtsev/go-distributed-cache/internal/service"
 )
 
@@ -19,78 +21,95 @@ func New(service *service.CacheService) *Handler {
 }
 
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("PUT /cache/{key}", h.set)
-	mux.HandleFunc("GET /cache/{key}", h.getCache)
-	mux.HandleFunc("DELETE /cache/{key}", h.deleteCache)
+	mux.HandleFunc("PUT /cache/{key}", h.set(h.service.Set))
+	mux.HandleFunc("GET /cache/{key}", h.get(h.service.Get))
+	mux.HandleFunc("DELETE /cache/{key}", h.delete(h.service.Delete))
+
+	mux.HandleFunc("PUT /internal/cache/{key}", h.set(h.service.SetLocal))
+	mux.HandleFunc("GET /internal/cache/{key}", h.get(h.service.GetLocal))
+	mux.HandleFunc("DELETE /internal/cache/{key}", h.delete(h.service.DeleteLocal))
+
 	mux.HandleFunc("GET /stats", h.stats)
 	mux.HandleFunc("GET /health", h.health)
 }
 
-func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
-	key := r.PathValue("key")
+type setCache func(context.Context, string, string, time.Duration) (cache.Item, error)
 
-	if key == "" {
-		writeError(w, "bad request", http.StatusBadRequest)
-		return
+func (h *Handler) set(method setCache) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("key")
+
+		if key == "" {
+			writeError(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		var req cacheRequest
+
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		if req.TTLSeconds < 0 {
+			writeError(w, "invalid ttlSeconds", http.StatusBadRequest)
+			return
+		}
+
+		item, err := method(r.Context(), key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
+
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+
+		writeJSON(w, toCacheItemResponse(item), http.StatusOK)
 	}
-
-	var req cacheRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-	if req.TTLSeconds < 0 {
-		writeError(w, "invalid ttlSeconds", http.StatusBadRequest)
-		return
-	}
-
-	item, err := h.service.Set(r.Context(), key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
-
-	if err != nil {
-		writeServiceError(w, r, err)
-		return
-	}
-
-	writeJSON(w, toCacheItemResponse(item), http.StatusOK)
 }
 
-func (h *Handler) getCache(w http.ResponseWriter, r *http.Request) {
-	key := r.PathValue("key")
+type getCache func(context.Context, string) (cache.Item, error)
 
-	if key == "" {
-		writeError(w, "bad request", http.StatusBadRequest)
-		return
+func (h *Handler) get(method getCache) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("key")
+
+		if key == "" {
+			writeError(w, "bad request", http.StatusBadRequest)
+			return
+		}
+
+		item, err := method(r.Context(), key)
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+
+		writeJSON(w, toCacheItemResponse(item), http.StatusOK)
 	}
-
-	item, err := h.service.Get(r.Context(), key)
-	if err != nil {
-		writeServiceError(w, r, err)
-		return
-	}
-
-	writeJSON(w, toCacheItemResponse(item), http.StatusOK)
 }
 
-func (h *Handler) deleteCache(w http.ResponseWriter, r *http.Request) {
-	key := r.PathValue("key")
-	if key == "" {
-		writeError(w, "bad request", http.StatusBadRequest)
-		return
-	}
+type deleteCache func(context.Context, string) (bool, error)
 
-	ok, err := h.service.Delete(r.Context(), key)
+func (h *Handler) delete(method deleteCache) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("key")
+		if key == "" {
+			writeError(w, "bad request", http.StatusBadRequest)
+			return
+		}
 
-	if err != nil {
-		writeServiceError(w, r, err)
-		return
-	}
-	if !ok {
-		writeError(w, "cache missed", http.StatusNotFound)
-		return
-	}
+		ok, err := method(r.Context(), key)
 
-	w.WriteHeader(http.StatusNoContent)
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		if !ok {
+			writeError(w, "cache missed", http.StatusNotFound)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *Handler) stats(w http.ResponseWriter, r *http.Request) {

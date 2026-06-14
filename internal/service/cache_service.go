@@ -22,15 +22,27 @@ func New(cache *cache.Cache, router *cluster.Router, selfNode string) *CacheServ
 	}
 }
 
-func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
+func (s *CacheService) ensureLocalOwner(key string) error {
 	node, ok := s.router.Owner(key)
 	if !ok {
-		return cache.Item{}, ErrOwnerNotFound
+		return ErrOwnerNotFound
 	}
 	if node.Name != s.selfNode {
-		return cache.Item{}, KeyOwnedByAnotherNodeError{Owner: node}
+		return KeyOwnedByAnotherNodeError{Owner: node}
+	}
+	return nil
+}
+
+func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
+	err := s.ensureLocalOwner(key)
+	if err != nil {
+		return cache.Item{}, err
 	}
 
+	return s.SetLocal(ctx, key, value, ttl)
+}
+
+func (s *CacheService) SetLocal(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
 	item, stored := s.localCache.Set(key, value, ttl)
 
 	if !stored {
@@ -41,15 +53,15 @@ func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Dura
 }
 
 func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) {
-	node, ok := s.router.Owner(key)
-	if !ok {
-		return cache.Item{}, ErrOwnerNotFound
+	err := s.ensureLocalOwner(key)
+	if err != nil {
+		return cache.Item{}, err
 	}
 
-	if node.Name != s.selfNode {
-		return cache.Item{}, KeyOwnedByAnotherNodeError{Owner: node}
-	}
+	return s.GetLocal(ctx, key)
+}
 
+func (s *CacheService) GetLocal(ctx context.Context, key string) (cache.Item, error) {
 	item, ok := s.localCache.Get(key)
 	if !ok {
 		return cache.Item{}, ErrCacheItemNotFound
@@ -59,16 +71,16 @@ func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) 
 }
 
 func (s *CacheService) Delete(ctx context.Context, key string) (bool, error) {
-	node, ok := s.router.Owner(key)
-	if !ok {
-		return false, ErrOwnerNotFound
+	err := s.ensureLocalOwner(key)
+	if err != nil {
+		return false, err
 	}
 
-	if node.Name != s.selfNode {
-		return false, KeyOwnedByAnotherNodeError{Owner: node}
-	}
+	return s.DeleteLocal(ctx, key)
+}
 
-	ok = s.localCache.Delete(key)
+func (s *CacheService) DeleteLocal(ctx context.Context, key string) (bool, error) {
+	ok := s.localCache.Delete(key)
 
 	return ok, nil
 }
