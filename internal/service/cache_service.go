@@ -21,7 +21,7 @@ type CacheService struct {
 	peerClient PeerClient
 }
 
-func New(cache *cache.Cache, router *cluster.Router, selfNode string, peerClient PeerClient) *CacheService {
+func New(cache *cache.Cache, router *cluster.Router, peerClient PeerClient, selfNode string) *CacheService {
 	return &CacheService{
 		localCache: cache,
 		router:     router,
@@ -30,26 +30,44 @@ func New(cache *cache.Cache, router *cluster.Router, selfNode string, peerClient
 	}
 }
 
-func (s *CacheService) ownerFor(key string) (cluster.Node, error) {
-	node, ok := s.router.Owner(key)
+func (s *CacheService) ownersFor(key string) ([]cluster.Node, error) {
+	node, ok := s.router.Owners(key)
 	if !ok {
-		return cluster.Node{}, ErrOwnerNotFound
+		return []cluster.Node{}, ErrRouteNotFound
 	}
 
 	return node, nil
 }
 
 func (s *CacheService) Set(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
-	node, err := s.ownerFor(key)
+	nodes, err := s.ownersFor(key)
 	if err != nil {
 		return cache.Item{}, err
 	}
 
-	if node.Name != s.selfNode {
-		return s.peerClient.Set(ctx, node, key, value, ttl)
+	var res cache.Item
+	saved := false
+
+	for _, node := range nodes {
+		var item cache.Item
+
+		if node.Name == s.selfNode {
+			item, err = s.SetLocal(ctx, key, value, ttl)
+		} else {
+			item, err = s.peerClient.Set(ctx, node, key, value, ttl)
+		}
+
+		if err != nil {
+			return cache.Item{}, err
+		}
+
+		if !saved {
+			res = item
+			saved = true
+		}
 	}
 
-	return s.SetLocal(ctx, key, value, ttl)
+	return res, nil
 }
 
 func (s *CacheService) SetLocal(ctx context.Context, key, value string, ttl time.Duration) (cache.Item, error) {
@@ -63,16 +81,26 @@ func (s *CacheService) SetLocal(ctx context.Context, key, value string, ttl time
 }
 
 func (s *CacheService) Get(ctx context.Context, key string) (cache.Item, error) {
-	node, err := s.ownerFor(key)
+	nodes, err := s.ownersFor(key)
 	if err != nil {
 		return cache.Item{}, err
 	}
 
-	if node.Name != s.selfNode {
-		return s.peerClient.Get(ctx, node, key)
+	for _, node := range nodes {
+		var item cache.Item
+
+		if node.Name == s.selfNode {
+			item, err = s.GetLocal(ctx, key)
+		} else {
+			item, err = s.peerClient.Get(ctx, node, key)
+		}
+
+		if err == nil {
+			return item, nil
+		}
 	}
 
-	return s.GetLocal(ctx, key)
+	return cache.Item{}, ErrCacheItemNotFound
 }
 
 func (s *CacheService) GetLocal(ctx context.Context, key string) (cache.Item, error) {
@@ -85,16 +113,31 @@ func (s *CacheService) GetLocal(ctx context.Context, key string) (cache.Item, er
 }
 
 func (s *CacheService) Delete(ctx context.Context, key string) (bool, error) {
-	node, err := s.ownerFor(key)
+	nodes, err := s.ownersFor(key)
 	if err != nil {
 		return false, err
 	}
 
-	if node.Name != s.selfNode {
-		return s.peerClient.Delete(ctx, node, key)
+	deleted := false
+
+	for _, node := range nodes {
+		ok := false
+		if node.Name == s.selfNode {
+			ok, err = s.DeleteLocal(ctx, key)
+		} else {
+			ok, err = s.peerClient.Delete(ctx, node, key)
+		}
+
+		if err != nil {
+			return false, err
+		}
+
+		if ok {
+			deleted = true
+		}
 	}
 
-	return s.DeleteLocal(ctx, key)
+	return deleted, nil
 }
 
 func (s *CacheService) DeleteLocal(ctx context.Context, key string) (bool, error) {

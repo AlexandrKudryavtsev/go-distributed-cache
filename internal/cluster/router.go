@@ -1,20 +1,22 @@
 package cluster
 
 type Router struct {
-	healthChecker *HealthChecker
-	virtualNodes  int
+	healthChecker     *HealthChecker
+	virtualNodes      int
+	replicationFactor int
 }
 
-func NewRouter(checker *HealthChecker, virtualNodes int) *Router {
+func NewRouter(checker *HealthChecker, virtualNodes int, replicationFactor int) *Router {
 	return &Router{
-		healthChecker: checker,
-		virtualNodes:  virtualNodes,
+		healthChecker:     checker,
+		virtualNodes:      virtualNodes,
+		replicationFactor: replicationFactor,
 	}
 }
 
-func (r *Router) Owner(key string) (Node, bool) {
+func (r *Router) Owners(key string) ([]Node, bool) {
 	aliveNodes := r.healthChecker.AliveNodes()
 	ring := NewRing(aliveNodes, r.virtualNodes)
 
-	return ring.Owner(key)
+	return ring.Owners(key, r.replicationFactor)
 }

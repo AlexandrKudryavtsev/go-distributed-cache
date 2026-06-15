@@ -46,11 +46,15 @@ func NewRing(nodes []Node, virtualNodes int) *Ring {
 	}
 }
 
-func (r *Ring) Owner(key string) (Node, bool) {
+func (r *Ring) Owners(key string, replicationFactor int) ([]Node, bool) {
 	if len(r.positions) == 0 {
-		return Node{}, false
+		return []Node{}, false
+	}
+	if replicationFactor < 1 {
+		replicationFactor = 1
 	}
 
+	nodes := make([]Node, 0, replicationFactor)
 	target := hashKey(key)
 
 	idx := sort.Search(len(r.positions), func(i int) bool {
@@ -60,11 +64,23 @@ func (r *Ring) Owner(key string) (Node, bool) {
 		idx = 0
 	}
 
-	targetHash := r.positions[idx]
-	node, ok := r.nodeByPosition[targetHash]
-	if !ok {
-		return Node{}, false
+	seen := make(map[string]struct{}, replicationFactor)
+
+	for step := 0; step < len(r.positions); step++ {
+		pos := r.positions[(idx+step)%len(r.positions)]
+		node := r.nodeByPosition[pos]
+
+		if _, ok := seen[node.Name]; ok {
+			continue
+		}
+
+		nodes = append(nodes, node)
+		seen[node.Name] = struct{}{}
+
+		if len(nodes) == replicationFactor {
+			break
+		}
 	}
 
-	return node, true
+	return nodes, true
 }

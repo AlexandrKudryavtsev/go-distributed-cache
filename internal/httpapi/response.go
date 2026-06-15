@@ -25,7 +25,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		writeError(w, "cache missed", http.StatusNotFound)
 	case errors.Is(err, service.ErrCacheItemNotStored):
 		writeError(w, "cache not stored", http.StatusInsufficientStorage)
-	case errors.Is(err, service.ErrOwnerNotFound):
+	case errors.Is(err, service.ErrRouteNotFound):
 		writeError(w, "owner not found", http.StatusServiceUnavailable)
 	default:
 		writeError(w, "internal error", http.StatusInternalServerError)

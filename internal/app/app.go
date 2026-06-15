@@ -42,8 +42,8 @@ func Start(cfg *config.Config) error {
 	go appHealthChecker.Start(healthCheckerContext)
 
 	peerClient := service.NewHTTPPeerClient()
-	appRing := cluster.NewRouter(appHealthChecker, cfg.Cluster.VirtualNodes)
-	appService := service.New(appCache, appRing, cfg.Cluster.Self, peerClient)
+	appRing := cluster.NewRouter(appHealthChecker, cfg.Cluster.VirtualNodes, cfg.Cluster.ReplicationFactor)
+	appService := service.New(appCache, appRing, peerClient, cfg.Cluster.Self)
 
 	mux := http.NewServeMux()
 
